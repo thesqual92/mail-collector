@@ -1,75 +1,79 @@
 # Raspberry Pi Mail Collector
 
-Collecteur de nouveaux courriels depuis plusieurs boîtes IMAP (Free.fr, Orange.fr, etc.) vers une boîte Gmail à l'aide de l'API Gmail.
+A lightweight email collector that copies new messages from multiple IMAP mailboxes (such as Free.fr and Orange.fr) into a Gmail account using the official Gmail API.
 
-> Projet personnel pour Raspberry Pi / Debian. Le dépôt ne contient **aucun mot de passe, jeton OAuth ni identifiant réel**.
+> Personal Raspberry Pi project. This repository contains **no real email addresses, passwords, OAuth credentials, or access tokens**.
 
-## Fonctionnalités
+## Features
 
-- Plusieurs comptes IMAP configurables dans un seul fichier JSON.
-- Connexion IMAP sécurisée en TLS.
-- Lecture de la boîte `INBOX` en mode lecture seule.
-- Récupération des nouveaux messages uniquement après l'initialisation du compte.
-- Import des messages et pièces jointes dans Gmail via l'API Gmail.
-- Application d'une étiquette Gmail correspondant à l'adresse source.
-- Suivi des UID IMAP dans SQLite.
-- Exécution périodique avec un timer systemd.
+- Configure multiple IMAP accounts in a single JSON file.
+- Secure IMAP connections over TLS.
+- Read the source `INBOX` in read-only mode.
+- Import new messages only after each account has been initialized.
+- Preserve message content and attachments during Gmail import.
+- Apply a Gmail label matching the source email address.
+- Track IMAP UIDs in a local SQLite database.
+- Run automatically on a schedule using a systemd timer.
 
-## Fonctionnement « nouveaux messages uniquement »
+## New-message-only behavior
 
-Au premier passage pour un compte, le programme enregistre l'UID courant le plus récent et ignore les messages déjà présents. Les imports commencent lors des passages suivants.
+On the first run for an account, the collector records the latest current UID and skips all messages already present. Importing starts on subsequent runs.
 
-Lorsqu'un compte est ajouté plus tard, son premier passage établit également une position initiale : son ancien courrier n'est pas importé.
+When an account is added later, its first run also establishes a baseline. Existing messages in that mailbox are not imported.
 
-Si le serveur change son `UIDVALIDITY`, le programme réinitialise la position de ce compte et ignore les messages déjà présents afin d'éviter une réimportation massive.
+If the server changes its `UIDVALIDITY` value, the collector resets that account's baseline and skips messages currently present, avoiding a bulk re-import.
 
-## Prérequis
+## Requirements
 
-- Raspberry Pi sous Debian 12/13 ou distribution Linux compatible.
-- Python 3 et `python3-venv`.
-- Accès IMAP activé sur chaque compte source.
-- Compte Gmail et projet Google Cloud avec l'API Gmail activée.
-- Client OAuth de type **Desktop app**.
+- Raspberry Pi running Debian 12/13 or a compatible Linux distribution.
+- Python 3 and `python3-venv`.
+- IMAP access enabled for each source mailbox.
+- A Gmail account and a Google Cloud project with the Gmail API enabled.
+- An OAuth client of type **Desktop app**.
 
 ## Installation
 
-Exemple d'installation sous `/opt/mailcollector` :
+Example installation under `/opt/mailcollector`:
 
 ```bash
 sudo apt update
 sudo apt install -y python3 python3-venv ca-certificates
+
 sudo useradd --system --home-dir /var/lib/mailcollector \
   --create-home --shell /usr/sbin/nologin mailcollector
 
 sudo mkdir -p /opt/mailcollector /etc/mailcollector \
   /var/lib/mailcollector /var/log/mailcollector
+
 sudo chown mailcollector:mailcollector \
   /var/lib/mailcollector /var/log/mailcollector
+
 sudo chmod 750 /etc/mailcollector
 
 sudo python3 -m venv /opt/mailcollector/venv
 sudo /opt/mailcollector/venv/bin/pip install -r requirements.txt
 ```
 
-Copier `collector.py` dans `/opt/mailcollector/`, puis :
+Copy `collector.py` into `/opt/mailcollector/`, then set its permissions:
 
 ```bash
 sudo chown root:mailcollector /opt/mailcollector/collector.py
 sudo chmod 750 /opt/mailcollector/collector.py
 ```
 
-## Configuration des comptes IMAP
+## Configure IMAP accounts
 
-Copier `examples/accounts.example.json` vers `/etc/mailcollector/accounts.json`, puis remplacer les valeurs d'exemple localement :
+Copy the example configuration to `/etc/mailcollector/accounts.json` and edit it locally:
 
 ```bash
 sudo cp examples/accounts.example.json /etc/mailcollector/accounts.json
 sudo nano /etc/mailcollector/accounts.json
+
 sudo chown root:mailcollector /etc/mailcollector/accounts.json
 sudo chmod 640 /etc/mailcollector/accounts.json
 ```
 
-Exemple de structure :
+Example structure:
 
 ```json
 {
@@ -78,56 +82,58 @@ Exemple de structure :
       "id": "free1",
       "provider": "free",
       "enabled": true,
-      "email": "adresse@example.net",
+      "email": "source-address@example.net",
       "host": "imap.free.fr",
       "port": 993,
-      "password": "MOT_DE_PASSE"
+      "password": "SET_YOUR_PASSWORD_LOCALLY"
     }
   ]
 }
 ```
 
-Pour Orange, utiliser `imap.orange.fr` et le port `993`. Chaque compte doit avoir un `id` unique. Jusqu'à dix comptes peuvent être configurés ; il suffit d'ajouter des objets dans le tableau `accounts`.
+For Orange, use `imap.orange.fr` on port `993`. Each account must have a unique `id`.
 
-Les mots de passe contenant `"` ou `\\` doivent être échappés selon la syntaxe JSON. Ne jamais publier le fichier réel.
+The configuration supports up to ten accounts; add more objects to the `accounts` array as needed.
 
-## Autorisation Gmail
+Passwords containing `"` or `\\` must be escaped according to JSON syntax. Never commit your real `accounts.json` file.
 
-1. Activer l'API Gmail dans le projet Google Cloud associé au client OAuth.
-2. Créer/télécharger un client OAuth de type Desktop app.
-3. Copier le fichier téléchargé sous `/etc/mailcollector/credentials.json`.
-4. Protéger ce fichier :
+## Gmail OAuth authorization
+
+1. Enable the Gmail API in the Google Cloud project associated with your OAuth client.
+2. Create and download an OAuth client of type **Desktop app**.
+3. Copy the downloaded file to `/etc/mailcollector/credentials.json`.
+4. Set secure permissions:
 
 ```bash
 sudo chown root:mailcollector /etc/mailcollector/credentials.json
 sudo chmod 640 /etc/mailcollector/credentials.json
 ```
 
-5. Placer `authorize_gmail.py` dans `/opt/mailcollector/`, puis lancer une seule fois :
+5. Copy `authorize_gmail.py` to `/opt/mailcollector/` and run it once:
 
 ```bash
 sudo -u mailcollector /opt/mailcollector/venv/bin/python \
   /opt/mailcollector/authorize_gmail.py
 ```
 
-Le jeton est enregistré dans `/var/lib/mailcollector/gmail_token.json`. Le fichier doit appartenir à `mailcollector` et être en mode `600`.
+The authorization token is saved to `/var/lib/mailcollector/gmail_token.json`. The token file must be owned by `mailcollector` and have mode `600`.
 
-Le flux OAuth nécessite un navigateur et un tunnel SSH local vers le Raspberry Pi (port 8080), selon l'environnement d'administration utilisé.
+The OAuth flow requires a browser and a local SSH tunnel to the Raspberry Pi (port 8080), depending on your administration setup.
 
-## Initialisation et lancement
+## Initialize and start the collector
 
-**Ne pas lancer le timer avant d'avoir vérifié la configuration.**
+**Do not enable the timer before checking your configuration.**
 
-Premier lancement manuel :
+Run the collector manually for the first time:
 
 ```bash
 sudo -u mailcollector /opt/mailcollector/venv/bin/python \
   /opt/mailcollector/collector.py
 ```
 
-Ce premier passage initialise les UID et ignore l'ancien courrier des comptes. Vérifier les journaux avant d'activer le timer.
+This first run establishes the UID baseline for each enabled account and skips existing mail. Review the output before enabling the timer.
 
-Installer les unités :
+Install the systemd units:
 
 ```bash
 sudo cp systemd/mailcollector.service /etc/systemd/system/
@@ -135,41 +141,41 @@ sudo cp systemd/mailcollector.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 ```
 
-Activer la synchronisation périodique :
+Enable automatic synchronization:
 
 ```bash
 sudo systemctl enable --now mailcollector.timer
 ```
 
-Contrôler :
+Check the timer and service logs:
 
 ```bash
 systemctl status mailcollector.timer --no-pager
 sudo journalctl -u mailcollector.service -n 50 --no-pager
 ```
 
-Arrêter la synchronisation :
+Stop automatic synchronization:
 
 ```bash
 sudo systemctl disable --now mailcollector.timer
 ```
 
-## Données et sécurité
+## Data and security
 
-- `accounts.json`, `credentials.json` et `gmail_token.json` sont des fichiers secrets : ne pas les versionner.
-- La base SQLite est stockée dans `/var/lib/mailcollector/state.sqlite3`.
-- Le collecteur lit `INBOX` avec `readonly=True` et `BODY.PEEK[]` : il ne marque pas les messages comme lus et ne les supprime pas côté source.
-- Le comportement actuel conserve les messages sur les serveurs Free/Orange.
-- Le programme n'envoie pas de courriel à des destinataires ; il importe les messages dans la boîte Gmail autorisée.
+- `accounts.json`, `credentials.json`, and `gmail_token.json` are secret files. Never commit them to Git.
+- The SQLite state database is stored at `/var/lib/mailcollector/state.sqlite3`.
+- The collector opens the source `INBOX` in read-only mode and fetches messages using `BODY.PEEK[]`. It does not mark source messages as read or delete them.
+- Current behavior keeps messages on the Free/Orange source servers.
+- The collector does not send messages to recipients; it imports them into the authorized Gmail mailbox.
 
-## Limites à connaître
+## Known limitations
 
-- La synchronisation concerne uniquement le dossier `INBOX`, pas les autres dossiers IMAP.
-- La déduplication s'appuie sur le suivi local des UID. Une panne exactement après l'import Gmail mais avant l'enregistrement de l'UID dans SQLite peut, dans certains cas, provoquer un doublon lors d'une nouvelle tentative. Pour une utilisation critique, ajouter une stratégie d'idempotence/reprise et des tests de panne avant déploiement.
-- Tester d'abord avec des comptes non critiques et surveiller les journaux.
-- Le projet n'a pas encore été audité pour un usage professionnel ou à haute disponibilité.
+- Only the IMAP `INBOX` folder is monitored; other folders are not synchronized.
+- Duplicate prevention relies on locally stored IMAP UIDs. A failure occurring after Gmail has accepted an import but before the UID is committed to SQLite can, in rare cases, cause the same message to be imported again on a later run. For critical use, implement stronger idempotency/recovery handling and fault-injection tests before deployment.
+- Test with non-critical mailboxes first and monitor the logs.
+- This project has not been audited for professional, high-availability, or compliance-sensitive use.
 
-## Structure du dépôt
+## Repository layout
 
 ```text
 .
@@ -184,3 +190,7 @@ sudo systemctl disable --now mailcollector.timer
     ├── mailcollector.service
     └── mailcollector.timer
 ```
+
+## License
+
+Choose and add a license before publishing if you want others to reuse, modify, or distribute this project.
