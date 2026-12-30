@@ -1,0 +1,11 @@
+[Unit]
+Description=Exécution du collecteur toutes les 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=mailcollector.service
+
+[Install]
+WantedBy=timers.target
