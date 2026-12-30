@@ -1,0 +1,14 @@
+# Secrets et données locales
+/etc/
+accounts.json
+credentials.json
+client_secret*.json
+gmail_token.json
+*.sqlite3
+*.db
+*.env
+.env
+__pycache__/
+*.py[cod]
+.venv/
+venv/

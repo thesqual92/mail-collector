@@ -1,0 +1,22 @@
+{
+  "accounts": [
+    {
+      "id": "free1",
+      "provider": "free",
+      "enabled": true,
+      "email": "adresse-free@example.net",
+      "host": "imap.free.fr",
+      "port": 993,
+      "password": "REMPLACER_LOCALEMENT"
+    },
+    {
+      "id": "orange1",
+      "provider": "orange",
+      "enabled": true,
+      "email": "adresse-orange@example.net",
+      "host": "imap.orange.fr",
+      "port": 993,
+      "password": "REMPLACER_LOCALEMENT"
+    }
+  ]
+}

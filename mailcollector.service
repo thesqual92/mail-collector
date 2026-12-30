@@ -1,0 +1,20 @@
+[Unit]
+Description=Collecteur de courriels IMAP vers Gmail
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=mailcollector
+Group=mailcollector
+WorkingDirectory=/opt/mailcollector
+ExecStart=/opt/mailcollector/venv/bin/python /opt/mailcollector/collector.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/mailcollector
